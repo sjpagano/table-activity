@@ -1,16 +1,18 @@
-import {summarize,weekStart,dayOffset,localToday,timeMinute,timeLabel} from './records.js?v=20261024-1';
-import {weekday,totals} from './core.js?v=20261024-1';
-import {monthlyBreakdown,monthRange,MONTHS} from './analytics.js?v=20261024-1';
-import {createQueryBuilder,renderAnalyticsTable} from './query.js?v=20261024-1';
-import {tableName,hourWindow,estimatedHours,formatHours,OPEN_TIME_NOTE} from './activity-display.js?v=20261024-1';
+import {summarize,weekStart,dayOffset,localToday,timeMinute,timeLabel} from './records.js?v=20261103-1';
+import {weekday,totals} from './core.js?v=20261103-1';
+import {monthlyBreakdown,monthRange,MONTHS} from './analytics.js?v=20261103-1';
+import {createQueryBuilder,renderAnalyticsTable} from './query.js?v=20261103-1';
+import {createSavedCalendar} from './calendar.js?v=20261103-1';
+import {tableName,hourWindow,estimatedHours,formatHours,OPEN_TIME_NOTE} from './activity-display.js?v=20261103-1';
 const $=id=>document.getElementById(id);
 const el=(tag,cls,text)=>{const n=document.createElement(tag);if(cls)n.className=cls;if(text!==undefined)n.textContent=text;return n;};
 const pretty=date=>new Date(date+'T12:00:00Z').toLocaleDateString('en-US',{month:'short',day:'numeric',timeZone:'UTC'});
 const rate=value=>value===null?'—':`${Math.round(value*100)}%`;
 const ordered=m=>(m-660+1440)%1440;
-export function createDashboard({edit,archive}) {
+export function createDashboard({edit,archive,addScans=()=>$('beginScan').click()}) {
   let records=[],selectedDay='',selectedMonth=0,initialized=false;
   const query=createQueryBuilder();
+  const calendar=createSavedCalendar({edit,addScans});
   $('weekDate').value=weekStart(localToday());
   const selectOptions=(id,values,label)=>{const input=$(id),old=input.value;input.replaceChildren();for(const [value,text] of values){const o=el('option','',text);o.value=value;input.append(o);}if([...input.options].some(o=>o.value===old))input.value=old;};
   function render() {
@@ -81,16 +83,16 @@ export function createDashboard({edit,archive}) {
   $('latestWeek').addEventListener('click',()=>{const latest=records.filter(r=>!r.archived).map(r=>r.date).sort().at(-1);$('weekDate').value=weekStart(latest||localToday());$('period').value='week';selectedDay='';render();});
   $('clearDay').addEventListener('click',()=>{selectedDay='';render();});
   $('clearMonth').addEventListener('click',()=>{selectedMonth=0;selectedDay='';render();});
-  function showQuery(show) {$('activityOverview').hidden=show;$('queryPanel').hidden=!show;$('overviewBtn').setAttribute('aria-pressed',!show);$('queryBtn').setAttribute('aria-pressed',show);}
-  $('overviewBtn').addEventListener('click',()=>showQuery(false));$('queryBtn').addEventListener('click',()=>showQuery(true));
+  function showView(view) {for(const [name,panel] of [['overview','activityOverview'],['calendar','calendarPanel'],['query','queryPanel']]){$(panel).hidden=name!==view;$(name+'Btn').setAttribute('aria-pressed',name===view);}}
+  for(const view of ['overview','calendar','query'])$(view+'Btn').addEventListener('click',()=>showView(view));
   function setRecords(days) {records=days;const active=days.filter(r=>!r.archived),latest=active.map(r=>r.date).sort().at(-1);
-    if(!days.length){initialized=false;selectedDay='';selectedMonth=0;$('period').value='year';$('tableFilter').value='';$('fromTime').value='';$('toTime').value='';$('activityMeasure').value='marks';$('chartMetric').value='average';$('showArchived').checked=false;$('weekDate').value=weekStart(localToday());showQuery(false);}
+    if(!days.length){initialized=false;selectedDay='';selectedMonth=0;$('period').value='year';$('tableFilter').value='';$('fromTime').value='';$('toTime').value='';$('activityMeasure').value='marks';$('chartMetric').value='average';$('showArchived').checked=false;$('weekDate').value=weekStart(localToday());showView('overview');}
     const years=[...new Set([...days.map(r=>r.date.slice(0,4)),localToday().slice(0,4)])].sort().reverse();
     selectOptions('yearSelect',years.map(y=>[y,y]));
     if(!initialized&&latest){$('weekDate').value=weekStart(latest);$('yearSelect').value=latest.slice(0,4);initialized=true;}
     selectOptions('tableFilter',[['','All tables'],...[...new Set(active.flatMap(r=>r.rows))].sort((a,b)=>a.localeCompare(b,undefined,{numeric:true})).map(t=>[t,tableName(t)])]);
     const times=[...new Set(active.flatMap(r=>r.times.map(timeMinute)).filter(m=>m!==null).map(m=>Math.floor(m/60)*60))].sort((a,b)=>ordered(a)-ordered(b)).map(m=>[String(m),timeLabel(m)]);
-    selectOptions('fromTime',[['','Start of sheet'],...times]);selectOptions('toTime',[['','End of sheet'],...times]);query.setRecords(days);render();
+    selectOptions('fromTime',[['','Start of sheet'],...times]);selectOptions('toTime',[['','End of sheet'],...times]);query.setRecords(days);calendar.setRecords(days);render();
   }
   setRecords([]);return {setRecords,render};
 }

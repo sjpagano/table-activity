@@ -4,7 +4,8 @@ import vm from 'node:vm';
 import * as records from '../records.js';
 import * as analytics from '../analytics.js';
 import * as display from '../activity-display.js';
-import {weekday,totals} from '../core.js';
+import {monthCoverage,adjacentMonth} from '../calendar.js';
+import {weekday,totals,isISODate} from '../core.js';
 
 // Controller integration with a small in-memory DOM; no browser, auth or database.
 class Element {
@@ -30,11 +31,13 @@ const $=id=>{assert(elements.has(id),`Missing #${id}`);return elements.get(id);}
 for(const [,id,body] of html.matchAll(/<select\b[^>]*id="([^"]+)"[^>]*>([\s\S]*?)<\/select>/g))for(const [,value,attrs,text] of body.matchAll(/<option value="([^"]*)"([^>]*)>([^<]*)<\/option>/g)){const o=new Element('option');o.value=value;o.textContent=text;o.selected=attrs.includes('selected');$(id).append(o);}
 for(const id of ['queryStart','queryEnd','queryFrom','queryTo','queryMin','queryMeasure','queryGroup','querySort','queryTables','queryWeekdays'])$(id).parent=$('queryForm');
 const downloads=[];
-const sandbox={...records,...analytics,...display,weekday,totals,document:{getElementById:$,createElement:tag=>new Element(tag)},Blob,URL:{createObjectURL:blob=>{downloads.push(blob);return 'blob:test';},revokeObjectURL(){}},setTimeout(){}};
+const edits=[],added=[];
+const sandbox={...records,...analytics,...display,monthCoverage,adjacentMonth,weekday,totals,isISODate,edits,added,document:{getElementById:$,createElement:tag=>new Element(tag)},Blob,URL:{createObjectURL:blob=>{downloads.push(blob);return 'blob:test';},revokeObjectURL(){}},setTimeout(){}};
 const strip=s=>s.replace(/^import .*;\r?\n/gm,'').replaceAll('export function','function');
 vm.runInNewContext(strip(readFileSync(new URL('./query.js',sourceUrl),'utf8'))+'\nglobalThis.createQueryBuilder=createQueryBuilder;globalThis.renderAnalyticsTable=renderAnalyticsTable;',sandbox);
+vm.runInNewContext(strip(readFileSync(new URL('./calendar.js',sourceUrl),'utf8'))+'\nglobalThis.createSavedCalendar=createSavedCalendar;',{...sandbox,globalThis:sandbox});
 // Separate module scope for dashboard helpers.
-vm.runInNewContext(strip(readFileSync(sourceUrl,'utf8'))+'\nglobalThis.dashboard=createDashboard({edit(){},archive(){}});',{...sandbox,createQueryBuilder:sandbox.createQueryBuilder,renderAnalyticsTable:sandbox.renderAnalyticsTable,globalThis:sandbox});
+vm.runInNewContext(strip(readFileSync(sourceUrl,'utf8'))+'\nglobalThis.dashboard=createDashboard({edit(r){edits.push(r);},archive(){},addScans(){added.push(true);}});',{...sandbox,createQueryBuilder:sandbox.createQueryBuilder,renderAnalyticsTable:sandbox.renderAnalyticsTable,globalThis:sandbox});
 const dashboard=sandbox.dashboard;
 const data=[
  {date:'2025-01-03',rows:['3','5'],times:['6p','12a'],grid:[[true,false],[true,true]],archived:false},
@@ -86,3 +89,18 @@ assert.match($('queryTable').textContent,/1.95/);assert.match($('queryDescriptio
 assert($('queryFrom').options.filter(o=>o.value!=='').every(o=>Number(o.value)%60===0));
 assert.equal($('queryFrom').options.length,25);assert.equal($('queryTo').options.length,25);
 console.log('Dashboard flows: year/month drilldown, week/all views, queries, validation, CSV, stale results, refresh, pagination and account reset passed.');
+dashboard.setRecords([]);dashboard.setRecords(data);$('calendarBtn').click();
+assert.equal($('calendarPanel').hidden,false);assert.equal($('activityOverview').hidden,true);assert.equal($('queryPanel').hidden,true);
+assert.equal($('calendarTitle').textContent,'March 2026');
+change('calendarYear','2025');change('calendarMonth','02');
+const dayButtons=()=>descendants($('calendarDays'),'button');
+assert.equal(dayButtons().length,28);assert.match($('calendarSummary').textContent,/1 saved · 27 missing/);
+dayButtons()[0].click();assert.equal($('calendarEdit').hidden,false);$('calendarEdit').click();assert.equal(edits.at(-1).date,'2025-02-01');
+dayButtons()[1].click();assert.equal($('calendarEdit').hidden,true);assert.equal($('calendarAdd').hidden,false);$('calendarAdd').click();assert.equal(added.length,1);
+change('tableFilter','5');change('fromTime','0');assert.match($('calendarSummary').textContent,/1 saved · 27 missing/,'Activity filters do not affect presence');
+dashboard.setRecords([...data,{date:'2025-02-02',grid:[[false]],rows:['3'],times:['6p']},{date:'2025-02-03',archived:true,grid:[[true]],rows:['3'],times:['6p']}]);
+assert.equal($('calendarTitle').textContent,'February 2025');assert.match($('calendarSummary').textContent,/2 saved · 26 missing/);assert.equal($('calendarEdit').hidden,false,'Newly saved selected day becomes reviewable');
+change('calendarMonth','12');$('calendarNext').click();assert.equal($('calendarTitle').textContent,'January 2026');$('calendarPrevious').click();assert.equal($('calendarTitle').textContent,'December 2025');
+dashboard.setRecords([]);assert.equal($('calendarPanel').hidden,true);assert.equal($('calendarEdit').hidden,true);assert.equal(dayButtons().some(b=>b.className.includes(' saved')),false,'Sign-out removes old account data');
+dashboard.setRecords([data[0]]);assert.equal($('calendarTitle').textContent,'January 2025');
+console.log('Calendar flows: navigation, selection, review/add, filter independence, refresh and account reset passed.');

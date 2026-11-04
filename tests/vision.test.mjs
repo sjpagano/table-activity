@@ -3,14 +3,16 @@ import {locateGrid,readMarks,classifyCell,projection,projectPoint,gridCoordinate
 
 // Render a known paper form through a camera-like perspective transform.
 // No image/model/browser dependency: all cell truth is specified before drawing.
-function sheet(corners,{blank=false,shadow=false,noise=false,ruleContrast=0}={}){
+function sheet(corners,{blank=false,shadow=false,noise=false,ruleContrast=0,broken=false,missingRow=false,missingColumns=false}={}){
  const width=1200,height=950,data=new Uint8ClampedArray(width*height*4),transform=projection(corners);
  for(let y=0;y<height;y++)for(let x=0;x<width;x++){const i=(y*width+x)*4,v=shadow?225-55*x/width-25*y/height:230;data[i]=v;data[i+1]=v-8;data[i+2]=v-20;data[i+3]=255;}
- function line(u0,v0,u1,v1,ink,thickness=1){const a=projectPoint(transform,u0,v0),b=projectPoint(transform,u1,v1),steps=Math.ceil(Math.hypot(b.x-a.x,b.y-a.y)*2);for(let k=0;k<=steps;k++){const x=Math.round(a.x+(b.x-a.x)*k/steps),y=Math.round(a.y+(b.y-a.y)*k/steps);for(let dy=0;dy<thickness;dy++)for(let dx=0;dx<thickness;dx++){const xx=x+dx,yy=y+dy;if(xx<0||xx>=width||yy<0||yy>=height)continue;const i=(yy*width+xx)*4;data[i]=ink[0];data[i+1]=ink[1];data[i+2]=ink[2];}}}
+ function line(u0,v0,u1,v1,ink,thickness=1,dashed=false){const a=projectPoint(transform,u0,v0),b=projectPoint(transform,u1,v1),steps=Math.ceil(Math.hypot(b.x-a.x,b.y-a.y)*2);for(let k=0;k<=steps;k++){if(dashed&&k%44>(dashed===2?30:15))continue;const x=Math.round(a.x+(b.x-a.x)*k/steps),y=Math.round(a.y+(b.y-a.y)*k/steps);for(let dy=0;dy<thickness;dy++)for(let dx=0;dx<thickness;dx++){const xx=x+dx,yy=y+dy;if(xx<0||xx>=width||yy<0||yy>=height)continue;const i=(yy*width+xx)*4;data[i]=ink[0];data[i+1]=ink[1];data[i+2]=ink[2];}}}
  const rule=ruleContrast?[230-ruleContrast,222-ruleContrast,210-ruleContrast]:[65,60,53],pen=[55,65,92];
- for(let r=0;r<=6;r++)line(-1/36,r/6,1,r/6,rule);
+ for(let r=0;r<=6;r++)if(!missingRow||r!==3)line(-1/36,r/6,1,r/6,rule,1,broken&&r!==0&&r!==6);
  for(const y of [-.05,-.1])line(-1/36,y,1,y,rule);
- for(let c=-1;c<=36;c++)line(c/36,-.1,c/36,1,rule);
+ // The supplied photocopies lose most of each horizontal rule, while their
+ // vertical rules have shorter gaps (36% and 70% retained, respectively).
+ for(let c=-1;c<=36;c++)if(!missingColumns||c%2===0)line(c/36,-.1,c/36,1,rule,1,broken&&c!==-1&&c!==36?2:false);
  const expected=Array.from({length:6},(_,r)=>Array.from({length:36},(_,c)=>!blank&&r!==3&&((c+3*r)%5===0||(r+c)%7===0)));
  for(let r=0;r<6;r++)for(let c=0;c<36;c++){
   if(expected[r][c]){line((c+.25)/36,(r+.25)/6,(c+.75)/36,(r+.72)/6,pen,2);line((c+.75)/36,(r+.25)/6,(c+.25)/36,(r+.72)/6,pen,2);}
@@ -42,6 +44,17 @@ assert.equal(agreesOnFaintGrid(candidate,{...candidate,corners:candidate.corners
 assert.equal(agreesOnFaintGrid(candidate,{...candidate,confidence:{...candidate.confidence,matchedColumns:30}},6,36),false,'faint pass needs near-complete rules');
 assert.equal(agreesOnFaintGrid(candidate,null,6,36),false,'a single pass cannot approve a faint grid');
 const sw=32,sh=64;
+// Worn photocopies have separated rule fragments, not continuous strokes.
+for(const blank of [true,false])for(const corners of layouts.slice(0,3)){
+ const {source,expected}=sheet(corners,{broken:true,blank,shadow:true,noise:true}),found=locateGrid(source,6,36);
+ assert.ok(found,`recover broken printed rules under perspective ${layouts.indexOf(corners)}, blank=${blank}`);
+ for(let k=0;k<4;k++)assert.ok(Math.hypot(found.corners[k].x-corners[k].x,found.corners[k].y-corners[k].y)<7,'broken rules keep data-cell boundaries');
+ assert.deepEqual(readMarks(source,found.corners,6,36,50,found.binary).grid,expected,'broken-rule recovery preserves exact marked and blank cells');
+}
+for(const absent of ['missingRow','missingColumns']){
+ const incomplete=sheet(layouts[0],{broken:true,blank:true,[absent]:true});
+ assert.equal(locateGrid(incomplete.source,6,36),null,'Do not invent an entire missing row or missing column set');
+}
 for(const kind of ['vertical','horizontal','cross','noise']){
  const pixels=new Uint8Array(sw*sh);
  for(let y=0;y<sh;y++)for(let x=0;x<sw;x++)if((['vertical','cross'].includes(kind)&&x>=13&&x<=16)||(['horizontal','cross'].includes(kind)&&y>=29&&y<=31)||(kind==='noise'&&x%8===0&&y%8===0))pixels[y*sw+x]=1;

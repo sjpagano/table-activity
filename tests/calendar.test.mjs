@@ -1,0 +1,17 @@
+import assert from 'node:assert/strict';
+import {monthCoverage,adjacentMonth} from '../calendar.js';
+const records=[{date:'2024-02-02',grid:[[false]]},{date:'2024-02-02',grid:[[true]]},{date:'2024-02-29',grid:[[true]]},{date:'2024-02-03',archived:true},{date:'2024-01-01'},{date:'not a date'}];
+const leap=monthCoverage(records,'2024-02','2026-11-03');
+assert.equal(leap.days.length,29);assert.equal(leap.offset,3);assert.equal(leap.saved,2);assert.equal(leap.missing,27);
+assert.equal(leap.days[1].status,'saved','A saved zero-X sheet counts, and duplicate dates count once');
+assert.equal(leap.days[2].status,'missing','Archived sheets do not fill a day');
+assert.equal(monthCoverage([{date:'2024-02-02',grid:[[false]]}],'2024-02').saved,1);
+assert.equal(monthCoverage([],'2025-02').days.length,28);
+const current=monthCoverage([{date:'2026-11-02'},{date:'2026-11-08'}],'2026-11','2026-11-03');
+assert.equal(current.saved,2);assert.equal(current.missing,2);assert.equal(current.days[3].status,'future');assert.equal(current.days[7].status,'saved');
+assert.equal(monthCoverage([],'2026-12','2026-11-03').missing,0);
+assert.equal(monthCoverage([],'2026-11','2026-11-03').offset,6);
+assert.equal(adjacentMonth('2025-12',1),'2026-01');assert.equal(adjacentMonth('2026-01',-1),'2025-12');
+assert.equal(adjacentMonth('1900-01',-1),'1900-01');assert.equal(adjacentMonth('2199-12',1),'2199-12');
+assert.throws(()=>monthCoverage([],'2026-13'),/valid month/);
+console.log('Calendar coverage: leap years, saved blanks, archived/duplicate dates, future dates and month boundaries passed.');

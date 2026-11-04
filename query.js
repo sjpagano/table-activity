@@ -1,6 +1,6 @@
-import {runQuery,queryCSV,GROUPS,WEEKDAYS} from './analytics.js?v=20261024-1';
-import {timeLabel,localToday} from './records.js?v=20261024-1';
-import {tableName,hourWindow,formatHours,OPEN_TIME_NOTE} from './activity-display.js?v=20261024-1';
+import {runQuery,queryCSV,GROUPS,WEEKDAYS} from './analytics.js?v=20261103-1';
+import {timeLabel,localToday} from './records.js?v=20261103-1';
+import {tableName,hourWindow,formatHours,OPEN_TIME_NOTE} from './activity-display.js?v=20261103-1';
 const $=id=>document.getElementById(id);
 const el=(tag,cls,text)=>{const n=document.createElement(tag);if(cls)n.className=cls;if(text!==undefined)n.textContent=text;return n;};
 const rate=n=>n===null?'—':`${(n*100).toFixed(1)}%`;

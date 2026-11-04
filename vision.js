@@ -1,4 +1,4 @@
-import {findTable} from './grid-detector.js?v=20261024-1';
+import {findTable} from './grid-detector.js?v=20261103-1';
 export function canvas(w,h){const c=document.createElement('canvas');c.width=w;c.height=h;return c;}
 export function rotate(source,degrees){const swap=Math.abs(degrees)%180===90;const c=canvas(swap?source.height:source.width,swap?source.width:source.height),x=c.getContext('2d');x.translate(c.width/2,c.height/2);x.rotate(degrees*Math.PI/180);x.drawImage(source,-source.width/2,-source.height/2);return c;}
 function thresholdImage(d,w,h,threshold,filterColor=false){
@@ -47,6 +47,15 @@ export function locateGrid(source,rowCount,colCount){
    if(agreesOnFaintGrid(previous,candidate,rowCount,colCount)){found=candidate;found.confidence.lineThreshold=threshold;break;}
    previous=candidate;
   }
+  // Photocopied forms can retain regularly aligned fragments without one long
+  // continuous stroke. Still require every row and near-complete columns, with
+  // the same corners independently recovered at two contrast thresholds.
+  if(!found){const candidates=[];for(const threshold of [12,10,8,6,4]){
+   const candidate=findTable(lineImage(d,b.w,b.h,threshold),{...options,broken:true});
+   if(!candidate||candidate.confidence.rowError>.02)continue;
+   if(candidates.some(other=>agreesOnFaintGrid(other,candidate,rowCount,colCount))){found=candidate;found.confidence.lineThreshold=threshold;found.confidence.lineStyle='broken';break;}
+   candidates.push(candidate);
+  }}
  }
  if(found)found.corners=found.corners.map(p=>({x:p.x*b.w/lineWidth,y:p.y*b.h/lineHeight}));
  return found?{...found,binary:b}:null;
