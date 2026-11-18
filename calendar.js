@@ -1,6 +1,6 @@
-import {isISODate} from './core.js?v=20261103-1';
-import {localToday} from './records.js?v=20261103-1';
-import {MONTHS} from './analytics.js?v=20261103-1';
+import {isISODate} from './core.js?v=20261118-1';
+import {localToday} from './records.js?v=20261118-1';
+import {MONTHS} from './analytics.js?v=20261118-1';
 
 // Presence comes from saved records, including zero-X sheets, never analytics filters.
 export function monthCoverage(records,month,today=localToday()) {

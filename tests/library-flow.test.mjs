@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import vm from 'node:vm';
 import {planSave,parseBackup,localToday} from '../records.js';
+import {DEFAULT_SETTINGS} from '../activity-ratings.js';
 
 // Exercise the real controller with an in-memory cloud and a small event/DOM
 // fixture. This performs no browser automation or writes to a real account.
@@ -16,12 +17,14 @@ const elements=new Map(ids.map(id=>[id,{
 }]));
 const document={hidden:false,addEventListener(){},getElementById(id){assert(elements.has(id),`Missing #${id}`);return elements.get(id);}};
 let authChanged,stored=[],written=[],saveError=null,loads=0,signOutScope;
-const sandbox={document,window:{addEventListener(){}},setTimeout:fn=>queueMicrotask(fn),setInterval(){},
+let dashboardOptions,latestSettings;
+const sandbox={DEFAULT_SETTINGS,document,window:{addEventListener(){}},setTimeout:fn=>queueMicrotask(fn),setInterval(){},
  cloud:{auth:{onAuthStateChange(fn){authChanged=fn;},signInWithPassword:async()=>({error:{message:'Invalid password'}}),signOut:async options=>{signOutScope=options.scope;return {error:null};}}},
  loadDays:async()=>{loads++;return structuredClone(stored);},
  saveDays:async plan=>{if(saveError)throw saveError;written.push(structuredClone(plan));stored=plan.map(r=>({...r,revision:r.expected_revision+1,archived:false}));return stored;},
  archiveDay:async()=>{},check:err=>{if(err)throw Error(err.message);},planSave,parseBackup,localToday,
- createDashboard:()=>({setRecords(){}})
+ loadSettings:async()=>({...DEFAULT_SETTINGS,open_time_percent:70,revision:2}),saveSettings:async s=>({...s,revision:s.revision+1}),
+ createDashboard:options=>{dashboardOptions=options;return {setRecords(){},setSettings(s){latestSettings=s;}};}
 };
 const source=readFileSync(sourceUrl,'utf8').replace(/^import .*;\r?\n/gm,'').replace('export function createLibrary','function createLibrary');
 vm.runInNewContext(source+'\nglobalThis.controller=createLibrary({edit(){},importDays(){},changed(){}});',sandbox);
@@ -37,6 +40,8 @@ assert.equal(elements.get('cloudMessage').textContent,'');
 authChanged('SIGNED_IN',{user:{id:'owner-1',email:'test@example.invalid'}});
 await new Promise(resolve=>setImmediate(resolve));
 assert.equal(account.open,false,'Successful sign-in closes the account dialog');
+assert.equal(latestSettings.open_time_percent,70);
+assert.equal((await dashboardOptions.saveSettings({...DEFAULT_SETTINGS,open_time_percent:75,revision:2})).revision,3);
 const scan={date:'2026-10-08',rows:['3'],times:['11a','1130a'],grid:[[true,false]],savedDate:'2026-10-08',savedRevision:1,savedOwner:'owner-1'};
 stored=[{...scan,grid:[[false,true]],revision:4,archived:true}];
 assert.equal(await library.save([scan]),true);

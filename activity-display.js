@@ -2,9 +2,10 @@
 // This is a display calculation; the saved X/blank cells stay unchanged.
 export const OPEN_TIME_FACTOR = 0.65;
 export const MINUTES_PER_X = 30 * OPEN_TIME_FACTOR;
-export const estimatedHours = marks => marks * MINUTES_PER_X / 60;
-export const formatHours = marks => estimatedHours(marks).toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2});
-export const OPEN_TIME_NOTE = `Estimated open time: each X = ${OPEN_TIME_FACTOR} × 30 minutes = ${MINUTES_PER_X} minutes. Table-hours add time across tables; they are not elapsed clock hours.`;
+export const estimatedHours = (marks,factor=OPEN_TIME_FACTOR) => marks * (30 * factor) / 60;
+export const formatHours = (marks,factor=OPEN_TIME_FACTOR) => estimatedHours(marks,factor).toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2});
+export const openTimeNote = (factor=OPEN_TIME_FACTOR) => `Estimated open time: each X = ${Number((factor*100).toFixed(6))}% of 30 minutes = ${Number((30*factor).toFixed(6))} minutes. Table-hours add time across tables; they are not elapsed clock hours.`;
+export const OPEN_TIME_NOTE = openTimeNote();
 
 const TABLES = Object.freeze({
   '3': ['Ultimate Texas Holdem', 'UTH'],

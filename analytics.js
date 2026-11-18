@@ -1,11 +1,11 @@
-import {summarize,weekStart,dayOffset,timeLabel} from './records.js?v=20261103-1';
-import {isISODate} from './core.js?v=20261103-1';
-import {estimatedHours,tableName,MINUTES_PER_X} from './activity-display.js?v=20261103-1';
+import {summarize,weekStart,dayOffset,timeLabel} from './records.js?v=20261118-1';
+import {isISODate} from './core.js?v=20261118-1';
+import {estimatedHours,tableName} from './activity-display.js?v=20261118-1';
 
 export const MONTHS=['January','February','March','April','May','June','July','August','September','October','November','December'];
 export const WEEKDAYS=['Monday','Tuesday','Wednesday','Thursday','Friday','Saturday','Sunday'];
 export const GROUPS={month:'Month',day:'Date',week:'Week starting Monday',year:'Year',weekday:'Weekday',hour:'Hour',table:'Table',total:'Whole range'};
-const metrics=b=>({...b,estimatedHours:estimatedHours(b.marks),occupancy:b.possible?b.marks/b.possible:null,average:b.observations?b.marks/b.observations:null});
+const metrics=(b,factor)=>({...b,estimatedHours:estimatedHours(b.marks,factor),occupancy:b.possible?b.marks/b.possible:null,average:b.observations?b.marks/b.observations:null});
 const sheetOrder=m=>(m-660+1440)%1440;
 export function monthRange(year,month) {
   const start=`${year}-${String(month).padStart(2,'0')}-01`;
@@ -47,9 +47,9 @@ export function runQuery(records,query={}) {
     }
   }
   const compare=(a,b)=>typeof a.order==='number'?a.order-b.order:String(a.order).localeCompare(String(b.order),undefined,{numeric:true});
-  const rows=[...buckets.values()].map(({dates,...b})=>metrics({...b,days:dates.size})).filter(b=>b.marks>=(query.minMarks??0));
+  const rows=[...buckets.values()].map(({dates,...b})=>metrics({...b,days:dates.size},query.factor)).filter(b=>b.marks>=(query.minMarks??0));
   rows.sort((a,b)=>query.sort&&query.sort!=='key'?(b[query.sort]??-1)-(a[query.sort]??-1)||compare(a,b):compare(a,b));
-  return {rows,summary:metrics({days:summary.days.length,marks:summary.marks,possible:summary.possible,observations:summary.observations})};
+  return {rows,summary:metrics({days:summary.days.length,marks:summary.marks,possible:summary.possible,observations:summary.observations},query.factor)};
 }
 export function monthlyBreakdown(records,year,filters={}) {
   const {rows}=runQuery(records,{...filters,start:`${year}-01-01`,end:`${year}-12-31`,group:'month'});
@@ -58,9 +58,9 @@ export function monthlyBreakdown(records,year,filters={}) {
     return {...(rows.find(r=>r.key===key)||{key,days:0,marks:0,estimatedHours:0,possible:0,observations:0,occupancy:null,average:null}),label,month:i+1};
   });
 }
-export function queryCSV(rows,group='month') {
+export function queryCSV(rows,group='month',factor=0.65) {
   // Quote fields and neutralize spreadsheet formulas in user-supplied table labels.
   const cell=value=>'"'+String(typeof value==='string'&&/^[\s]*[=+@-]/.test(value)?"'"+value:value).replaceAll('"','""')+'"';
-  const headers=[GROUPS[group]||'Group','Recorded days','Total Xs',`Estimated table-hours (${MINUTES_PER_X} minutes per X)`,'Average active tables','Occupancy %','Recorded table/time cells','Observations'];
-  return [headers,...rows.map(r=>[r.label,r.days,r.marks,estimatedHours(r.marks).toFixed(4),r.average===null?'':r.average.toFixed(4),r.occupancy===null?'':(r.occupancy*100).toFixed(4),r.possible,r.observations])].map(row=>row.map(cell).join(',')).join('\r\n')+'\r\n';
+  const headers=[GROUPS[group]||'Group','Recorded days','Total Xs',`Estimated table-hours (${Number((30*factor).toFixed(6))} minutes per X)`,'Average active tables','Occupancy %','Recorded table/time cells','Observations'];
+  return [headers,...rows.map(r=>[r.label,r.days,r.marks,estimatedHours(r.marks,factor).toFixed(4),r.average===null?'':r.average.toFixed(4),r.occupancy===null?'':(r.occupancy*100).toFixed(4),r.possible,r.observations])].map(row=>row.map(cell).join(',')).join('\r\n')+'\r\n';
 }

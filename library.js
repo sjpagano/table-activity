@@ -1,12 +1,18 @@
-import {cloud,loadDays,saveDays,archiveDay,check} from './cloud.js?v=20261103-1';
-import {planSave,parseBackup,localToday} from './records.js?v=20261103-1';
-import {createDashboard} from './dashboard.js?v=20261103-1';
+import {DEFAULT_SETTINGS} from './activity-ratings.js?v=20261118-1';
+import {cloud,loadDays,saveDays,archiveDay,loadSettings,saveSettings,check} from './cloud.js?v=20261118-1';
+import {planSave,parseBackup,localToday} from './records.js?v=20261118-1';
+import {createDashboard} from './dashboard.js?v=20261118-1';
 const $=id=>document.getElementById(id);
 const el=(tag,cls,text)=>{const n=document.createElement(tag);if(cls)n.className=cls;if(text!==undefined)n.textContent=text;return n;};
 export function createLibrary({edit,importDays,changed}) {
-  let session=null,records=[],generation=0,loading=false,lastRefresh=0;
+  let session=null,records=[],generation=0,loading=false,lastRefresh=0,settings={...DEFAULT_SETTINGS};
   const notice=(text,error=false)=>{const target=$('accountPanel').open?'accountMessage':'cloudMessage';for(const id of ['accountMessage','cloudMessage']){$(id).textContent=id===target?text:'';$(id).classList.toggle('error',id===target&&error);}};
-  const dashboard=createDashboard({edit:r=>edit({...r,owner:session?.user.id}),archive:async(r,on)=>{try{const owner=session?.user.id;const saved=await archiveDay(r,on);if(owner!==session?.user.id)return;records=records.map(day=>day.date===saved.date?saved:day);dashboard.setRecords(records);await refresh(true);notice(on?'Day archived. Use “Show archived days” to restore it.':'Day restored.');}catch(e){notice(e.message,true);}}});
+  const dashboard=createDashboard({saveSettings:async value=>{
+    if(!session)throw Error('Sign in to save shared settings.');
+    const token=generation,saved=await saveSettings(value);
+    if(token!==generation)throw Error('Your sign-in changed. Refresh settings for this account.');
+    settings=saved;return saved;
+  },edit:r=>edit({...r,owner:session?.user.id}),archive:async(r,on)=>{try{const owner=session?.user.id;const saved=await archiveDay(r,on);if(owner!==session?.user.id)return;records=records.map(day=>day.date===saved.date?saved:day);dashboard.setRecords(records);await refresh(true);notice(on?'Day archived. Use “Show archived days” to restore it.':'Day restored.');}catch(e){notice(e.message,true);}}});
   function show(view){$('scanView').hidden=view!=='scan';$('dashboardView').hidden=view!=='dashboard';$('scanTab').setAttribute('aria-selected',view==='scan');$('dashboardTab').setAttribute('aria-selected',view==='dashboard');if(view==='dashboard')refresh();}
   const openAccount=()=>{if(!$('accountPanel').open)$('accountPanel').showModal();};
   $('accountBtn').addEventListener('click',openAccount);$('closeAccount').addEventListener('click',()=>$('accountPanel').close());
@@ -14,13 +20,13 @@ export function createLibrary({edit,importDays,changed}) {
   async function refresh(force=false) {
     if(!session||loading||!force&&Date.now()-lastRefresh<1500)return;
     const token=generation;loading=true;$('refreshDays').disabled=true;$('syncStatus').textContent='Syncing…';
-    try{const days=await loadDays();if(token!==generation)return;records=days;dashboard.setRecords(records);lastRefresh=Date.now();$('syncStatus').textContent=`Synced ${new Date().toLocaleTimeString([], {hour:'numeric',minute:'2-digit'})}`;}
+    try{const [days,loadedSettings]=await Promise.all([loadDays(),loadSettings()]);if(token!==generation)return;records=days;if(loadedSettings.revision>=settings.revision)settings=loadedSettings;dashboard.setSettings(settings,{available:true});dashboard.setRecords(records);lastRefresh=Date.now();$('syncStatus').textContent=`Synced ${new Date().toLocaleTimeString([], {hour:'numeric',minute:'2-digit'})}`;}
     catch(e){if(token===generation){$('syncStatus').textContent='Sync failed';notice(e.message+' Your unsaved scans have been kept.',true);}}
-    finally{loading=false;$('refreshDays').disabled=!session;}
+    finally{loading=false;$('refreshDays').disabled=!session;if(token!==generation&&session)refresh(true);}
   }
   function updateSession(next,event) {
     const changedUser=session?.user.id!==next?.user.id;session=next;
-    if(changedUser){generation++;records=[];lastRefresh=0;dashboard.setRecords([]);}
+    if(changedUser){generation++;records=[];lastRefresh=0;settings={...DEFAULT_SETTINGS};dashboard.setRecords([]);dashboard.setSettings(settings,{reset:true});}
     $('signedOut').hidden=!!session;$('signedIn').hidden=!session;$('accountEmail').textContent=session?.user.email||'';
     $('backupBtn').disabled=!session;$('refreshDays').disabled=!session;
     if(!session)$('syncStatus').textContent='Sign in to load your saved days';

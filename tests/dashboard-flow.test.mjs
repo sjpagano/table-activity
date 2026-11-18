@@ -4,6 +4,7 @@ import vm from 'node:vm';
 import * as records from '../records.js';
 import * as analytics from '../analytics.js';
 import * as display from '../activity-display.js';
+import * as ratings from '../activity-ratings.js';
 import {monthCoverage,adjacentMonth} from '../calendar.js';
 import {weekday,totals,isISODate} from '../core.js';
 
@@ -32,12 +33,13 @@ for(const [,id,body] of html.matchAll(/<select\b[^>]*id="([^"]+)"[^>]*>([\s\S]*?
 for(const id of ['queryStart','queryEnd','queryFrom','queryTo','queryMin','queryMeasure','queryGroup','querySort','queryTables','queryWeekdays'])$(id).parent=$('queryForm');
 const downloads=[];
 const edits=[],added=[];
-const sandbox={...records,...analytics,...display,monthCoverage,adjacentMonth,weekday,totals,isISODate,edits,added,document:{getElementById:$,createElement:tag=>new Element(tag)},Blob,URL:{createObjectURL:blob=>{downloads.push(blob);return 'blob:test';},revokeObjectURL(){}},setTimeout(){}};
+const sandbox={...records,...analytics,...display,...ratings,monthCoverage,adjacentMonth,weekday,totals,isISODate,edits,added,document:{getElementById:$,createElement:tag=>new Element(tag)},Blob,URL:{createObjectURL:blob=>{downloads.push(blob);return 'blob:test';},revokeObjectURL(){}},setTimeout(){}};
 const strip=s=>s.replace(/^import .*;\r?\n/gm,'').replaceAll('export function','function');
+vm.runInNewContext(strip(readFileSync(new URL('./stats.js',sourceUrl),'utf8'))+'\nglobalThis.createStats=createStats;globalThis.ratingBadge=ratingBadge;',{...sandbox,globalThis:sandbox});
 vm.runInNewContext(strip(readFileSync(new URL('./query.js',sourceUrl),'utf8'))+'\nglobalThis.createQueryBuilder=createQueryBuilder;globalThis.renderAnalyticsTable=renderAnalyticsTable;',sandbox);
 vm.runInNewContext(strip(readFileSync(new URL('./calendar.js',sourceUrl),'utf8'))+'\nglobalThis.createSavedCalendar=createSavedCalendar;',{...sandbox,globalThis:sandbox});
 // Separate module scope for dashboard helpers.
-vm.runInNewContext(strip(readFileSync(sourceUrl,'utf8'))+'\nglobalThis.dashboard=createDashboard({edit(r){edits.push(r);},archive(){},addScans(){added.push(true);}});',{...sandbox,createQueryBuilder:sandbox.createQueryBuilder,renderAnalyticsTable:sandbox.renderAnalyticsTable,globalThis:sandbox});
+vm.runInNewContext(strip(readFileSync(sourceUrl,'utf8'))+'\nglobalThis.dashboard=createDashboard({edit(r){edits.push(r);},archive(){},addScans(){added.push(true);},saveSettings:async value=>({...value,revision:value.revision+1})});',{...sandbox,createQueryBuilder:sandbox.createQueryBuilder,renderAnalyticsTable:sandbox.renderAnalyticsTable,globalThis:sandbox});
 const dashboard=sandbox.dashboard;
 const data=[
  {date:'2025-01-03',rows:['3','5'],times:['6p','12a'],grid:[[true,false],[true,true]],archived:false},
@@ -104,3 +106,24 @@ change('calendarMonth','12');$('calendarNext').click();assert.equal($('calendarT
 dashboard.setRecords([]);assert.equal($('calendarPanel').hidden,true);assert.equal($('calendarEdit').hidden,true);assert.equal(dayButtons().some(b=>b.className.includes(' saved')),false,'Sign-out removes old account data');
 dashboard.setRecords([data[0]]);assert.equal($('calendarTitle').textContent,'January 2025');
 console.log('Calendar flows: navigation, selection, review/add, filter independence, refresh and account reset passed.');
+
+// Shared stats, updated charts/queries, ratings and same-month comparison.
+dashboard.setRecords([]);dashboard.setRecords(halfHour);
+dashboard.setSettings({...ratings.DEFAULT_SETTINGS,open_time_percent:50,revision:1},{available:true});
+change('activityMeasure','hours');assert.equal($('statMarks').textContent,'1.50');
+change('chartMetric','hours');assert.match($('hourChart').textContent,/0.75 h/);
+assert.match($('monthTable').textContent,/Rating/);assert.match($('savedDays').textContent,/\/10/);
+$('resetQuery').click();change('queryMeasure','hours');$('queryForm').fire('submit');assert.match($('querySummary').textContent,/1.50 estimated table-hours/);
+$('exportQuery').click();assert.match(await downloads.at(-1).text(),/15 minutes per X/);
+$('statsSettingsBtn').click();assert.equal($('statsSettingsPanel').hidden,false);assert.equal($('openTimePercent').value,'50');
+$('resetStatsSettings').click();assert.equal($('openTimePercent').value,'65');
+$('statsSettingsForm').fire('submit');await new Promise(resolve=>setImmediate(resolve));assert.match($('settingsStatus').textContent,/Saved for everyone/);assert.equal($('statMarks').textContent,'1.95');
+assert.match($('querySummary').textContent,/1.95 estimated table-hours/,'Completed queries recalculate after saving settings');
+dashboard.setRecords(data);$('compareBtn').click();assert.equal($('comparePanel').hidden,false);assert.equal($('activityOverview').hidden,true);
+change('compareMonth','1');change('compareYearA','2025');change('compareYearB','2026');assert.equal($('comparisonTitle').textContent,'January 2025 vs January 2026');assert.match($('comparisonChange').textContent,/Both months need saved days/);
+assert.match($('comparisonDays').textContent,/Missing/);assert.match($('comparisonCards').textContent,/1 of 31 days recorded/);
+// A settings refresh must not silently overwrite an unsaved draft.
+$('statsSettingsBtn').click();$('openTimePercent').value='70';$('statsSettingsForm').fire('input');
+dashboard.setSettings({...ratings.DEFAULT_SETTINGS,open_time_percent:80,revision:3},{available:true});assert.equal($('openTimePercent').value,'70');
+dashboard.setRecords([]);dashboard.setSettings(ratings.DEFAULT_SETTINGS,{reset:true});assert.equal($('statsSettingsPanel').hidden,true);assert.equal($('openTimePercent').value,'65');assert.equal($('saveStatsSettings').disabled,true);
+console.log('Shared settings UI, re-rendered estimates/CSV, comparisons, missing data, unsaved drafts and account reset passed.');
