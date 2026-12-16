@@ -1,15 +1,17 @@
-import {DEFAULT_SETTINGS,ratingBaseline,activityRating} from './activity-ratings.js?v=20261118-1';
-import {createStats,ratingBadge} from './stats.js?v=20261118-1';
-import {summarize,weekStart,dayOffset,localToday,timeMinute,timeLabel} from './records.js?v=20261118-1';
-import {weekday,totals} from './core.js?v=20261118-1';
-import {monthlyBreakdown,monthRange,MONTHS} from './analytics.js?v=20261118-1';
-import {createQueryBuilder,renderAnalyticsTable} from './query.js?v=20261118-1';
-import {createSavedCalendar} from './calendar.js?v=20261118-1';
-import {tableName,hourWindow,estimatedHours,formatHours,openTimeNote} from './activity-display.js?v=20261118-1';
+import {DEFAULT_SETTINGS,ratingBaseline,activityRating} from './activity-ratings.js?v=20261215-1';
+import {createStats,ratingBadge} from './stats.js?v=20261215-1';
+import {summarize,weekStart,dayOffset,localToday,timeMinute,timeLabel} from './records.js?v=20261215-1';
+import {weekday,totals} from './core.js?v=20261215-1';
+import {monthlyBreakdown,monthRange,MONTHS} from './analytics.js?v=20261215-1';
+import {createQueryBuilder,renderAnalyticsTable} from './query.js?v=20261215-1';
+import {createSavedCalendar} from './calendar.js?v=20261215-1';
+import {tableName,hourWindow,estimatedHours,formatHours,openTimeNote} from './activity-display.js?v=20261215-1';
 const $=id=>document.getElementById(id);
 const el=(tag,cls,text)=>{const n=document.createElement(tag);if(cls)n.className=cls;if(text!==undefined)n.textContent=text;return n;};
 const pretty=date=>new Date(date+'T12:00:00Z').toLocaleDateString('en-US',{month:'short',day:'numeric',timeZone:'UTC'});
 const rate=value=>value===null?'—':`${Math.round(value*100)}%`;
+// A mistyped future date should not become the view everyone opens to.
+const latestDate=days=>{const dates=days.map(r=>r.date).sort();return dates.filter(d=>d<=localToday()).at(-1)??dates.at(-1);};
 const ordered=m=>(m-660+1440)%1440;
 export function createDashboard({edit,archive,saveSettings,addScans=()=>$('beginScan').click()}) {
   let records=[],selectedDay='',selectedMonth=0,initialized=false,settings={...DEFAULT_SETTINGS},factor=0.65,baseline=ratingBaseline([]);
@@ -87,12 +89,12 @@ export function createDashboard({edit,archive,saveSettings,addScans=()=>$('begin
   for(const id of ['weekDate','period','yearSelect','tableFilter','fromTime','toTime','activityMeasure','chartMetric','showArchived'])$(id).addEventListener('change',()=>{if(!['activityMeasure','chartMetric'].includes(id))selectedDay='';if(id==='period'||id==='yearSelect')selectedMonth=0;render();});
   $('previousWeek').addEventListener('click',()=>{$('period').value='week';$('weekDate').value=dayOffset($('weekDate').value,-7);selectedDay='';render();});
   $('nextWeek').addEventListener('click',()=>{$('period').value='week';$('weekDate').value=dayOffset($('weekDate').value,7);selectedDay='';render();});
-  $('latestWeek').addEventListener('click',()=>{const latest=records.filter(r=>!r.archived).map(r=>r.date).sort().at(-1);$('weekDate').value=weekStart(latest||localToday());$('period').value='week';selectedDay='';render();});
+  $('latestWeek').addEventListener('click',()=>{const latest=latestDate(records.filter(r=>!r.archived));$('weekDate').value=weekStart(latest||localToday());$('period').value='week';selectedDay='';render();});
   $('clearDay').addEventListener('click',()=>{selectedDay='';render();});
   $('clearMonth').addEventListener('click',()=>{selectedMonth=0;selectedDay='';render();});
   function showView(view) {for(const [name,panel] of [['overview','activityOverview'],['compare','comparePanel'],['calendar','calendarPanel'],['query','queryPanel']]){$(panel).hidden=name!==view;$(name+'Btn').setAttribute('aria-pressed',name===view);}}
   for(const view of ['overview','compare','calendar','query'])$(view+'Btn').addEventListener('click',()=>showView(view));
-  function setRecords(days) {records=days;baseline=ratingBaseline(records,settings);stats.setRecords(days);const active=days.filter(r=>!r.archived),latest=active.map(r=>r.date).sort().at(-1);
+  function setRecords(days) {records=days;baseline=ratingBaseline(records,settings);stats.setRecords(days);const active=days.filter(r=>!r.archived),latest=latestDate(active);
     if(!days.length){initialized=false;selectedDay='';selectedMonth=0;$('period').value='year';$('tableFilter').value='';$('fromTime').value='';$('toTime').value='';$('activityMeasure').value='marks';$('chartMetric').value='average';$('showArchived').checked=false;$('weekDate').value=weekStart(localToday());showView('overview');}
     const years=[...new Set([...days.map(r=>r.date.slice(0,4)),localToday().slice(0,4)])].sort().reverse();
     selectOptions('yearSelect',years.map(y=>[y,y]));

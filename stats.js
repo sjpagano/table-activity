@@ -1,7 +1,7 @@
-import {DEFAULT_SETTINGS,validateSettings,ratingBaseline,compareMonths} from './activity-ratings.js?v=20261118-1';
-import {MONTHS} from './analytics.js?v=20261118-1';
-import {localToday} from './records.js?v=20261118-1';
-import {openTimeNote} from './activity-display.js?v=20261118-1';
+import {DEFAULT_SETTINGS,validateSettings,ratingBaseline,compareMonths} from './activity-ratings.js?v=20261215-1';
+import {MONTHS} from './analytics.js?v=20261215-1';
+import {localToday} from './records.js?v=20261215-1';
+import {openTimeNote} from './activity-display.js?v=20261215-1';
 const $=id=>document.getElementById(id);
 const el=(tag,cls,text)=>{const n=document.createElement(tag);if(cls)n.className=cls;if(text!==undefined)n.textContent=text;return n;};
 const number=n=>n==null?'—':n.toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2});

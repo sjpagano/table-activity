@@ -1,7 +1,24 @@
 import {createClient} from './vendor/supabase.js';
-import {SUPABASE_URL,SUPABASE_KEY} from './config.js?v=20261118-1';
-import {DEFAULT_SETTINGS,validateSettings} from './activity-ratings.js?v=20261118-1';
-export const cloud=createClient(SUPABASE_URL,SUPABASE_KEY,{auth:{persistSession:true,autoRefreshToken:true,detectSessionInUrl:true}});
+import {SUPABASE_URL,SUPABASE_KEY} from './config.js?v=20261215-1';
+import {DEFAULT_SETTINGS,validateSettings} from './activity-ratings.js?v=20261215-1';
+// Phones often leave a request stalled after sleeping or changing networks. The
+// browser can wait minutes before giving up, so reads and sign-in renewals get a
+// limit and are retried. Saves are left alone: they may already have reached the database.
+const READ_TIMEOUT=12000;
+export function timedFetch(input,init={}) {
+  const url=String(input?.url||input),method=(init.method||'GET').toUpperCase();
+  if(method!=='GET'&&!url.includes('/auth/v1/token'))return fetch(input,init);
+  const controller=new AbortController(),outer=init.signal;
+  if(outer?.aborted)controller.abort(outer.reason);else outer?.addEventListener('abort',()=>controller.abort(outer.reason),{once:true});
+  // Left running on purpose so it also covers a stalled response body. Aborting a finished request does nothing.
+  setTimeout(()=>controller.abort(new DOMException('The database took too long to respond.','TimeoutError')),READ_TIMEOUT);
+  return fetch(input,{...init,signal:controller.signal});
+}
+// True when this device has a login that could not be renewed yet, rather than being signed out.
+export function hasSavedLogin() {
+  try{return !!localStorage.getItem(`sb-${new URL(SUPABASE_URL).hostname.split('.')[0]}-auth-token`);}catch{return false;}
+}
+export const cloud=createClient(SUPABASE_URL,SUPABASE_KEY,{global:{fetch:timedFetch},auth:{persistSession:true,autoRefreshToken:true,detectSessionInUrl:true}});
 export function check(error) {if(error)throw Error(error.message||'The database could not be reached. Your scans are still here; try again.');}
 export async function loadDays() {
   const result=[];let after=null;

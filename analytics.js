@@ -1,6 +1,6 @@
-import {summarize,weekStart,dayOffset,timeLabel} from './records.js?v=20261118-1';
-import {isISODate} from './core.js?v=20261118-1';
-import {estimatedHours,tableName} from './activity-display.js?v=20261118-1';
+import {summarize,weekStart,dayOffset,timeLabel} from './records.js?v=20261215-1';
+import {isISODate} from './core.js?v=20261215-1';
+import {estimatedHours,tableName} from './activity-display.js?v=20261215-1';
 
 export const MONTHS=['January','February','March','April','May','June','July','August','September','October','November','December'];
 export const WEEKDAYS=['Monday','Tuesday','Wednesday','Thursday','Friday','Saturday','Sunday'];

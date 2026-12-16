@@ -17,14 +17,14 @@ const elements=new Map(ids.map(id=>[id,{
 }]));
 const document={hidden:false,addEventListener(){},getElementById(id){assert(elements.has(id),`Missing #${id}`);return elements.get(id);}};
 let authChanged,stored=[],written=[],saveError=null,loads=0,signOutScope;
-let dashboardOptions,latestSettings;
-const sandbox={DEFAULT_SETTINGS,document,window:{addEventListener(){}},setTimeout:fn=>queueMicrotask(fn),setInterval(){},
+let dashboardOptions,latestSettings,shown=[],settingsError=null,loadGate=null,loadError=null,savedLogin=false;const delayed=[];
+const sandbox={DEFAULT_SETTINGS,document,window:{addEventListener(){}},setTimeout:(fn,ms)=>{if(ms){delayed.push(fn);return delayed.length;}queueMicrotask(fn);},clearTimeout(){},setInterval(){},hasSavedLogin:()=>savedLogin,
  cloud:{auth:{onAuthStateChange(fn){authChanged=fn;},signInWithPassword:async()=>({error:{message:'Invalid password'}}),signOut:async options=>{signOutScope=options.scope;return {error:null};}}},
- loadDays:async()=>{loads++;return structuredClone(stored);},
+ loadDays:async()=>{loads++;const snapshot=structuredClone(stored);if(loadError)throw loadError;if(loadGate)await loadGate;return snapshot;},
  saveDays:async plan=>{if(saveError)throw saveError;written.push(structuredClone(plan));stored=plan.map(r=>({...r,revision:r.expected_revision+1,archived:false}));return stored;},
  archiveDay:async()=>{},check:err=>{if(err)throw Error(err.message);},planSave,parseBackup,localToday,
- loadSettings:async()=>({...DEFAULT_SETTINGS,open_time_percent:70,revision:2}),saveSettings:async s=>({...s,revision:s.revision+1}),
- createDashboard:options=>{dashboardOptions=options;return {setRecords(){},setSettings(s){latestSettings=s;}};}
+ loadSettings:async()=>{if(settingsError)throw settingsError;return {...DEFAULT_SETTINGS,open_time_percent:70,revision:2};},saveSettings:async s=>({...s,revision:s.revision+1}),
+ createDashboard:options=>{dashboardOptions=options;return {setRecords(days){shown=days;},setSettings(s){latestSettings=s;}};}
 };
 const source=readFileSync(sourceUrl,'utf8').replace(/^import .*;\r?\n/gm,'').replace('export function createLibrary','function createLibrary');
 vm.runInNewContext(source+'\nglobalThis.controller=createLibrary({edit(){},importDays(){},changed(){}});',sandbox);
@@ -61,6 +61,26 @@ await new Promise(resolve=>setImmediate(resolve));
 assert.equal(account.open,true);assert.equal(elements.get('passwordChange').hidden,false);
 await elements.get('signOutBtn').events.click();
 assert.equal(signOutScope,'local','Signing out must not log other people out of the shared account');
+
+// Sync resilience: these previously left the dashboard empty until a later poll.
+const settle=()=>new Promise(resolve=>setImmediate(resolve)),status=()=>elements.get('syncStatus').textContent,empty=()=>elements.get('dashboardEmpty').textContent;
+saveError=null;savedLogin=true;authChanged('INITIAL_SESSION',null);await settle();
+assert.match(status(),/Reconnecting/,'A login that cannot renew yet is not shown as signed out');
+savedLogin=false;authChanged('SIGNED_OUT',null);await settle();assert.match(status(),/Sign in/);assert.match(empty(),/Sign in/);
+const user={user:{id:'owner-1',email:'test@example.invalid'}};
+loadError=Error('Network lost');delayed.length=0;authChanged('TOKEN_REFRESHED',user);await settle();
+assert.match(status(),/retrying/);assert.match(empty(),/still in the database/,'A failed load must not look like an empty database');
+assert.equal(delayed.length,1,'A failed load schedules its own retry');
+loadError=null;delayed.pop()();await settle();
+assert.equal(shown.length,1);assert.match(status(),/^Synced/);assert.equal(elements.get('cloudMessage').textContent,'','Recovery clears the error');
+settingsError=Error('Settings unavailable');authChanged('SIGNED_OUT',null);await settle();authChanged('SIGNED_IN',user);await settle();
+assert.equal(shown.length,1,'A settings failure must not hide saved days');settingsError=null;
+let release;loadGate=new Promise(resolve=>release=resolve);library.refresh(true);await settle();loadGate=null;
+const during=loads;assert.equal(await library.save([{...scan,savedRevision:undefined}]),true);
+assert.equal(shown[0].revision,6,'Saved days appear immediately, even during another sync');
+release();await settle();await settle();
+assert.equal(shown[0].revision,6,'A sync that started before the save must not leave old data on screen');
+assert.equal(loads,during+2,'One read plans the save and one follows the sync already running');
 
 // Every literal app/controller ID must exist after removing obsolete controls.
 for(const file of ['app.js','library.js','dashboard.js']){
