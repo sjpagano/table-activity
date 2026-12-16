@@ -1,20 +1,23 @@
-import {handwritingDate,parseDates,isISODate} from './core.js?v=20261215-1';
+import {handwritingDate,parseDates,isISODate} from './core.js?v=20261215-2';
+import {isFutureDate} from './records.js?v=20261215-2';
 
 // Only text on the document can supply an activity date. Metadata is ignored.
 export async function readActivityDate(job,readers){
  const log=[],errors=[];let result=null,origin='';
+ // A future date is always a misread, so let the other readers try to beat it.
+ const doubt=r=>isFutureDate(r.date)?2:r.weekdayMismatch?1:0;
  const attempt=async(label,read,strict=false)=>{
   try{
    const text=await read();log.push(`${label}: ${text||'(no text)'}`);
    const dates=strict?parseDates(text):null;
    const candidate=strict?(dates.length===1?{date:dates[0],repaired:false}:null):handwritingDate(text);
-   if(candidate&&(!result||result.weekdayMismatch&&!candidate.weekdayMismatch)){result=candidate;origin=label;}
+   if(candidate&&(!result||doubt(candidate)<doubt(result))){result=candidate;origin=label;}
   }catch(e){errors.push(label);log.push(`${label}: ${e.message||'Reader unavailable'}`);}
  };
  await attempt('Scanned handwriting',readers.handwriting);
  // A second rendering helps when punctuation is lost or the weekday conflicts.
- if(!result||result.weekdayMismatch)await attempt('Scanned handwriting retry',readers.retryHandwriting);
- if(!result||result.weekdayMismatch)await attempt('Scanned text',readers.text);
+ if(!result||doubt(result))await attempt('Scanned handwriting retry',readers.retryHandwriting);
+ if(!result||doubt(result))await attempt('Scanned text',readers.text);
  if(!result)await attempt('Document header',readers.header,true);
  if(!result&&job.pdfText)await attempt('Embedded PDF text',()=>job.pdfText,true);
  job.ocrText=log.join('\n');

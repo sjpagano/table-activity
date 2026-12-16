@@ -1,5 +1,6 @@
-import {isISODate} from './core.js?v=20261215-1';
-export function canReview(job){return job.status==='ready'&&!!job.grid&&isISODate(job.date)&&!job.alignmentDirty&&!job.gridWarning;}
+import {isISODate} from './core.js?v=20261215-2';
+import {isFutureDate} from './records.js?v=20261215-2';
+export function canReview(job){return job.status==='ready'&&!!job.grid&&isISODate(job.date)&&!isFutureDate(job.date)&&!job.alignmentDirty&&!job.gridWarning;}
 export function batchSummary(jobs){
  const ready=jobs.filter(canReview).length,reviewed=jobs.filter(j=>canReview(j)&&j.reviewed).length;
  return {total:jobs.length,ready,reviewed,failed:jobs.filter(j=>j.status==='error').length,pending:jobs.filter(j=>['queued','processing'].includes(j.status)).length,canExport:jobs.length>0&&reviewed===jobs.length};

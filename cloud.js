@@ -1,17 +1,17 @@
 import {createClient} from './vendor/supabase.js';
-import {SUPABASE_URL,SUPABASE_KEY} from './config.js?v=20261215-1';
-import {DEFAULT_SETTINGS,validateSettings} from './activity-ratings.js?v=20261215-1';
+import {SUPABASE_URL,SUPABASE_KEY} from './config.js?v=20261215-2';
+import {DEFAULT_SETTINGS,validateSettings} from './activity-ratings.js?v=20261215-2';
 // Phones often leave a request stalled after sleeping or changing networks. The
-// browser can wait minutes before giving up, so reads and sign-in renewals get a
-// limit and are retried. Saves are left alone: they may already have reached the database.
-const READ_TIMEOUT=12000;
+// browser can wait minutes before giving up, so every request gets a limit. Reads are
+// retried. Saves get longer and are never resent blindly; see confirmSaved.
+const READ_TIMEOUT=12000,SAVE_TIMEOUT=30000;
 export function timedFetch(input,init={}) {
   const url=String(input?.url||input),method=(init.method||'GET').toUpperCase();
-  if(method!=='GET'&&!url.includes('/auth/v1/token'))return fetch(input,init);
+  const limit=method==='GET'||url.includes('/auth/v1/token')?READ_TIMEOUT:SAVE_TIMEOUT;
   const controller=new AbortController(),outer=init.signal;
   if(outer?.aborted)controller.abort(outer.reason);else outer?.addEventListener('abort',()=>controller.abort(outer.reason),{once:true});
   // Left running on purpose so it also covers a stalled response body. Aborting a finished request does nothing.
-  setTimeout(()=>controller.abort(new DOMException('The database took too long to respond.','TimeoutError')),READ_TIMEOUT);
+  setTimeout(()=>controller.abort(new DOMException('The database took too long to respond.','TimeoutError')),limit);
   return fetch(input,{...init,signal:controller.signal});
 }
 // True when this device has a login that could not be renewed yet, rather than being signed out.
@@ -31,7 +31,23 @@ export async function loadDays() {
   }
 }
 export async function saveDays(plan) {
-  const {data,error}=await cloud.rpc('save_activity_batch',{p_days:plan.map(({previous,changed_elsewhere,...record})=>record)});check(error);return data;
+  const {data,error,status}=await cloud.rpc('save_activity_batch',{p_days:plan.map(({previous,changed_elsewhere,...record})=>record)});
+  if(!error)return data;
+  // 4xx is a real refusal. Anything else means the answer was lost, not necessarily the save.
+  if(status>=400&&status<500)check(error);
+  return confirmSaved(plan);
+}
+// A batch saves completely or not at all, so look for exactly what was sent.
+async function confirmSaved(plan) {
+  const cells=r=>JSON.stringify([r.rows,r.times,r.grid]);
+  for(const wait of [2000,5000]) {
+    await new Promise(resolve=>setTimeout(resolve,wait));
+    const {data,error}=await cloud.from('activity_days').select('date,rows,times,grid,source_name,date_source,revision,archived,updated_at').in('date',plan.map(r=>r.date)).retry(false);
+    if(error)continue;
+    const stored=new Map(data.map(r=>[r.date,r]));
+    if(plan.every(r=>{const s=stored.get(r.date);return s&&!s.archived&&s.revision===r.expected_revision+1&&cells(s)===cells(r);}))return data;
+  }
+  throw Error('The connection dropped before the save was confirmed. Your scans are still here. Check your connection and submit again.');
 }
 export async function archiveDay(record,archived) {
   const {data,error}=await cloud.rpc('archive_activity_day',{p_date:record.date,p_revision:record.revision,p_archived:archived});check(error);return data[0];

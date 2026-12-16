@@ -1,7 +1,7 @@
-import {DEFAULT_SETTINGS} from './activity-ratings.js?v=20261215-1';
-import {cloud,hasSavedLogin,loadDays,saveDays,archiveDay,loadSettings,saveSettings,check} from './cloud.js?v=20261215-1';
-import {planSave,parseBackup,localToday} from './records.js?v=20261215-1';
-import {createDashboard} from './dashboard.js?v=20261215-1';
+import {DEFAULT_SETTINGS} from './activity-ratings.js?v=20261215-2';
+import {cloud,hasSavedLogin,loadDays,saveDays,archiveDay,loadSettings,saveSettings,check} from './cloud.js?v=20261215-2';
+import {planSave,parseBackup,localToday} from './records.js?v=20261215-2';
+import {createDashboard} from './dashboard.js?v=20261215-2';
 const $=id=>document.getElementById(id);
 const KEPT=' Your unsaved scans have been kept.';
 const el=(tag,cls,text)=>{const n=document.createElement(tag);if(cls)n.className=cls;if(text!==undefined)n.textContent=text;return n;};
@@ -13,7 +13,7 @@ export function createLibrary({edit,importDays,changed}) {
     const token=generation,saved=await saveSettings(value);
     if(token!==generation)throw Error('Your sign-in changed. Refresh settings for this account.');
     settings=saved;return saved;
-  },edit:r=>edit({...r,owner:session?.user.id}),archive:async(r,on)=>{try{const owner=session?.user.id;const saved=await archiveDay(r,on);if(owner!==session?.user.id)return;records=records.map(day=>day.date===saved.date?saved:day);dashboard.setRecords(records);refreshAfterWrite();notice(on?'Day archived. Use “Show archived days” to restore it.':'Day restored.');}catch(e){notice(e.message,true);}}});
+  },edit:r=>edit({...r,owner:session?.user.id}),archive:async(r,on)=>{try{const owner=session?.user.id;const saved=await archiveDay(r,on);if(owner!==session?.user.id)return;records=records.map(day=>day.date===saved.date?saved:day);dashboard.setRecords(records);refreshAfterWrite();notice(on?'Day archived. Use “Show archived days” to restore it.':'Day restored.');}catch(e){notice(e.message,true);refreshAfterWrite();}}});
   function show(view){$('scanView').hidden=view!=='scan';$('dashboardView').hidden=view!=='dashboard';$('scanTab').setAttribute('aria-selected',view==='scan');$('dashboardTab').setAttribute('aria-selected',view==='dashboard');if(view==='dashboard')refresh();}
   const openAccount=()=>{if(!$('accountPanel').open)$('accountPanel').showModal();};
   $('accountBtn').addEventListener('click',openAccount);$('closeAccount').addEventListener('click',()=>$('accountPanel').close());

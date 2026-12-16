@@ -1,4 +1,4 @@
-import {isISODate} from './core.js?v=20261215-1';
+import {isISODate} from './core.js?v=20261215-2';
 
 export function timeMinute(label) {
   const s=String(label).trim().toLowerCase().replace(/\s|\./g,'');
@@ -17,11 +17,14 @@ export function validateRecord(record) {
   return record;
 }
 export function recordFromJob(job) {
+  if(isFutureDate(job.date))throw Error(`${job.date} is in the future. Correct that date before saving.`);
   return validateRecord({date:job.date,rows:job.rows.map(String),times:[...job.times],grid:job.grid.map(row=>[...row]),source_name:job.fileName||'',date_source:job.dateSource||'manual'});
 }
 export const dayOffset=(date,n)=>{const d=new Date(date+'T12:00:00Z');d.setUTCDate(d.getUTCDate()+n);return d.toISOString().slice(0,10);};
 export const weekStart=date=>dayOffset(date,-((new Date(date+'T12:00:00Z').getUTCDay()+6)%7));
 export const localToday=()=>{const d=new Date();return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;};
+// The database enforces the same rule; this catches it while the paper is in hand.
+export const isFutureDate=(date,today=localToday())=>isISODate(date)&&date>today;
 export function summarize(records,{start,end,table='',tables=null,weekdays=null,from=null,to=null}={}) {
   const days=[],hourMap=new Map(),slotMap=new Map();let marks=0,possible=0,observations=0;
   const first=from??660,last=to??659;

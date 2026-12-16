@@ -1,7 +1,7 @@
-import {summarize,localToday} from './records.js?v=20261215-1';
-import {isISODate} from './core.js?v=20261215-1';
-import {monthRange} from './analytics.js?v=20261215-1';
-import {estimatedHours} from './activity-display.js?v=20261215-1';
+import {summarize,localToday} from './records.js?v=20261215-2';
+import {isISODate} from './core.js?v=20261215-2';
+import {monthRange} from './analytics.js?v=20261215-2';
+import {estimatedHours} from './activity-display.js?v=20261215-2';
 
 export const DEFAULT_SETTINGS=Object.freeze({open_time_percent:65,day_thresholds:null,month_thresholds:null,revision:0});
 export function validateSettings(value) {

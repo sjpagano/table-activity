@@ -43,7 +43,11 @@ For existing drafts read by the older detector, open the scan and choose **Find 
 
 The static app runs on GitHub Pages. Supabase provides the shared Postgres database and email/password authentication. The configured project uses the Free plan. Its published limits currently include 500 MB database space, 5 GB egress, and pausing after one week of inactivity. Resume paused projects in the Supabase dashboard. There is no App Store distribution or iOS developer subscription.
 
-The app syncs when opened, when you return to it, and once a minute while visible, so a day submitted on one device can take up to a minute to appear on another that is already open. Reads and sign-in renewals stop waiting after 12 seconds and are retried; a failed sync retries after 2, 5, 10, 20 and then every 30 seconds. Until the first load succeeds the dashboard says it is loading or retrying instead of looking empty.
+The app syncs when opened, when you return to it, and once a minute while visible, so a day submitted on one device can take up to a minute to appear on another that is already open. Reads and sign-in renewals stop waiting after 12 seconds and are retried; a failed sync retries after 2, 5, 10, 20 and then every 30 seconds. A save waits up to 30 seconds. If the reply is lost, the app checks whether the batch was stored before reporting success or keeping the scans to resubmit. Until the first load succeeds the dashboard says it is loading or retrying instead of looking empty.
+
+Activity dates after today are refused in review and by a database trigger (`database/no-future-dates.sql`), which also covers edits made in the Supabase dashboard. The trigger uses the America/Los_Angeles calendar day; change it there for a venue elsewhere.
+
+`.github/workflows/keep-supabase-awake.yml` calls the `keep_alive` database function three times a day to avoid the Free plan’s inactivity pause. It returns only `true` and needs no secrets. GitHub turns off scheduled jobs in public repositories after 60 days without repository activity; re-enable it on the Actions tab. It cannot wake a project that is already paused.
 
 Only structured records are uploaded when Submit is selected; source photos/PDFs are used for review and are not stored in the database. Scanning works in the browser. The first handwriting scan downloads approximately 65 MB of model files. After files are added or **Finish & review** is selected, scans and corrections are saved as local IndexedDB drafts. Reopening the same browser restores those drafts, including unprocessed pages; choose **Resume reading** to continue. Small overview thumbnails are retained with drafts; full images load one at a time when needed. A storage failure is shown on the page; keep that page open until the reviewed days are saved. Browser storage can be cleared or evicted, so the shared database remains the durable copy of reviewed data. Successful submission removes the submitted scans and local drafts without deleting the saved database records. If local cleanup fails after a successful save, the app reports it; old previews may return on a later reload. Local drafts do not sync between devices and cannot recover batches lost before this update.
 
@@ -55,7 +59,7 @@ The free built-in auth email service sends only to the Supabase project's team e
 
 The current project has already been initialized. For another installation:
 
-- Create a Supabase Free project and run `database/schema.sql`, followed by `database/stats-settings.sql`, in its SQL Editor. For existing installations, apply only `database/stats-settings.sql` to add shared preferences. Neither schema migration inserts test activity dates.
+- Create a Supabase Free project and run `database/schema.sql`, `database/stats-settings.sql`, then `database/no-future-dates.sql` in its SQL Editor. For existing installations, apply only `database/stats-settings.sql` to add shared preferences. Neither schema migration inserts test activity dates.
 - Set its Auth Site URL to your deployed app URL.
 - Change `config.js` to the project URL and **publishable** key. Never put database passwords or secret/service-role keys in this repository.
 - Keep **Allow new users to sign up** off under Authentication → Sign In / Providers. Create approved accounts through Authentication → Users. Keep email confirmation enabled for email-based flows.
@@ -75,7 +79,7 @@ node --test tests/*.test.mjs
 
 The preview serves http://127.0.0.1:4173/. For authentication emails in development, explicitly allow that redirect URL in the Supabase project settings.
 
-`database/verify.sql`, `database/verify_shared.sql` and `database/verify_stats.sql` verify isolation, shared access, stored blanks, stale revisions, atomic batches, archive/restore, revocation and anonymous denial. Run them only in a disposable local PostgreSQL database with `table_activity.local_test` set to `on`; their fixtures are rolled back. Never run fixture scripts in the hosted project. Production checks use read-only queries and never insert test dates.
+`database/verify.sql`, `database/verify_shared.sql`, `database/verify_stats.sql` and `database/verify_future_dates.sql` verify future-date refusal, isolation, shared access, stored blanks, stale revisions, atomic batches, archive/restore, revocation and anonymous denial. Run them only in a disposable local PostgreSQL database with `table_activity.local_test` set to `on`; their fixtures are rolled back. Never run fixture scripts in the hosted project. Production checks use read-only queries and never insert test dates.
 
 The phone compatibility module supplies ReadableStream asynchronous iteration when absent, both in the page and workers. PDF text-layer failures also fall back to recognition of the rendered image.
 

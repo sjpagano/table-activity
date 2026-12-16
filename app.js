@@ -1,15 +1,16 @@
-import './compatibility.js?v=20261215-1';
-import {DEFAULT_ROWS,DEFAULT_TIMES,blankGrid,totals,isISODate,weekday} from './core.js?v=20261215-1';
-import {canvas,rotate,locateGrid,defaultCorners,readMarks,pointAt} from './vision.js?v=20261215-1';
-import {recognizeDate,releaseRecognition} from './recognition.js?v=20261215-1';
-import {tableName} from './activity-display.js?v=20261215-1';
-import {createLibrary} from './library.js?v=20261215-1';
-import {batchSummary,canReview,changeDate,toggleMark,saveEditorChanges,reviewSequence,adjacentReview,acceptReview,submitReviewed} from './batch.js?v=20261215-1';
-import {createDraftStore} from './drafts.js?v=20261215-1';
-import {REVIEW_PAGE_SIZE,reviewPage,displayDate,enteredDate,cellAt,drawMarkOverlay} from './review.js?v=20261215-1';
-import {createCamera} from './camera.js?v=20261215-1';
-import {createImportQueue} from './import-queue.js?v=20261215-1';
-import {refreshDatePreview} from './date-crop.js?v=20261215-1';
+import './compatibility.js?v=20261215-2';
+import {DEFAULT_ROWS,DEFAULT_TIMES,blankGrid,totals,isISODate,weekday} from './core.js?v=20261215-2';
+import {canvas,rotate,locateGrid,defaultCorners,readMarks,pointAt} from './vision.js?v=20261215-2';
+import {isFutureDate} from './records.js?v=20261215-2';
+import {recognizeDate,releaseRecognition} from './recognition.js?v=20261215-2';
+import {tableName} from './activity-display.js?v=20261215-2';
+import {createLibrary} from './library.js?v=20261215-2';
+import {batchSummary,canReview,changeDate,toggleMark,saveEditorChanges,reviewSequence,adjacentReview,acceptReview,submitReviewed} from './batch.js?v=20261215-2';
+import {createDraftStore} from './drafts.js?v=20261215-2';
+import {REVIEW_PAGE_SIZE,reviewPage,displayDate,enteredDate,cellAt,drawMarkOverlay} from './review.js?v=20261215-2';
+import {createCamera} from './camera.js?v=20261215-2';
+import {createImportQueue} from './import-queue.js?v=20261215-2';
+import {refreshDatePreview} from './date-crop.js?v=20261215-2';
 const $=id=>document.getElementById(id);
 const jobs=[];
 let nextId=1,processing=false,exporting=false,exported=false,activeId=null,selectionToken=0;
@@ -34,9 +35,9 @@ function renderActiveDate(){
  if(!state.job)return;
  const {date,dateSource,dateNote}=state.job;
  if(document.activeElement!==$('activityDate'))$('activityDate').value=displayDate(date);
- state.dateSource=dateSource;$('dateNote').textContent=dateNote||'';
- $('dateNote').classList.toggle('fallback',['suggestion'].includes(dateSource));$('weekday').textContent=weekday(date)||'—';
- $('ocrText').textContent=`App version: 20261215-1\nCurrent activity date: ${date||'(empty)'} (${dateSource||'not selected'})\n\nLast recognition attempt:\n${state.job.ocrText||'No date read yet.'}`;
+ state.dateSource=dateSource;$('dateNote').textContent=isFutureDate(date)?'This date is in the future. Check the year against the paper and correct it.':dateNote||'';
+ $('dateNote').classList.toggle('fallback',['suggestion'].includes(dateSource)||isFutureDate(date));$('weekday').textContent=weekday(date)||'—';
+ $('ocrText').textContent=`App version: 20261215-2\nCurrent activity date: ${date||'(empty)'} (${dateSource||'not selected'})\n\nLast recognition attempt:\n${state.job.ocrText||'No date read yet.'}`;
 }
 function updateExport(){
  renderActiveDate();
@@ -62,7 +63,7 @@ function updateExport(){
  $('batchCount').textContent=jobs.length?`(${jobs.length})`:'';
  $('batchSummary').textContent=[summary.pending?`${summary.pending} reading`:'',summary.failed?`${summary.failed} could not be read. Tap their images to retry.`:''].filter(Boolean).join(' · ');
  const dates=jobs.filter(j=>isISODate(j.date)).map(j=>j.date),duplicates=dates.length-new Set(dates).size;
- const needsAlignment=jobs.filter(j=>j.status==='ready'&&(j.gridWarning||j.alignmentDirty)).length;if(needsAlignment)$('batchSummary').textContent+=` · ${needsAlignment} need table alignment`;if(duplicates)$('batchSummary').textContent+=' · Correct or remove repeated dates before saving.';
+ const needsAlignment=jobs.filter(j=>j.status==='ready'&&(j.gridWarning||j.alignmentDirty)).length;if(needsAlignment)$('batchSummary').textContent+=` · ${needsAlignment} need table alignment`;const future=jobs.filter(j=>isFutureDate(j.date)).length;if(future)$('batchSummary').textContent+=` · ${future} ${future===1?'has':'have'} a date in the future. Correct it before saving.`;if(duplicates)$('batchSummary').textContent+=' · Correct or remove repeated dates before saving.';
  $('batchSummary').textContent=$('batchSummary').textContent.replace(/^ · /,'');$('batchSummary').hidden=!$('batchSummary').textContent;
  $('exportBtn').closest('.export-bar').hidden=!jobs.length;
  importQueue?.resume();
@@ -120,9 +121,9 @@ function renderBatch(force=true){
 function releaseSource(){if(state.source)state.source.width=state.source.height=1;state.source=null;for(const id of ['sourceCanvas','cellCrop'])$(id).width=$(id).height=1;}
 function showOverview(){if(state.busy||exporting)return;$('scanView').classList.remove('focused-review');saveActive();selectionToken++;state.aligning=false;state.alignPoints=[];releaseSource();state.job=null;activeId=null;$('activityGrid').replaceChildren();$('detailPanel').hidden=true;$('batchPanel').hidden=!jobs.length;renderBatch();if(!jobs.length){$('reviewContent').hidden=true;$('emptyState').hidden=false;$('sourceCard').hidden=true;$('detailNav').hidden=true;$('detailReview').hidden=true;$('dateCropWrap').hidden=true;$('activityDate').value='';$('weekday').textContent='—';$('grandTotal').textContent='—';}}
 function bindDateInput(input,job,updated=()=>{}){
- input.type='text';input.inputMode='numeric';input.placeholder='M/D/YY';input.maxLength=10;input.autocomplete='off';input.enterKeyHint='next';input.value=displayDate(job.date);input.disabled=!!job.savedDate;
+ input.type='text';input.inputMode='numeric';input.placeholder='M/D/YY';input.maxLength=10;input.autocomplete='off';input.enterKeyHint='next';input.value=displayDate(job.date);input.disabled=!!job.savedDate;input.setAttribute('aria-invalid',isFutureDate(job.date));
  input.addEventListener('focus',()=>input.select());
- input.addEventListener('input',()=>{if(job.savedDate)return;const date=enteredDate(input.value);changeDate(job,date||'');input.setAttribute('aria-invalid',!date&&!!input.value);exported=false;updated();if(state.job===job){renderActiveDate();}queueDraft(job);updateExport();});
+ input.addEventListener('input',()=>{if(job.savedDate)return;const date=enteredDate(input.value);changeDate(job,date||'');input.setAttribute('aria-invalid',(!date||isFutureDate(date))&&!!input.value);exported=false;updated();if(state.job===job){renderActiveDate();}queueDraft(job);updateExport();});
  input.addEventListener('blur',()=>{if(job.date)input.value=displayDate(job.date);});
  input.addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();if(!job.date)return;const dates=[...$('batchCards').querySelectorAll('.quick-date')],index=dates.indexOf(input);if(index>=0&&dates[index+1])dates[index+1].focus();else if(index>=0&&batchPage<Math.ceil(jobs.length/REVIEW_PAGE_SIZE)-1){batchPage++;renderBatch();$('batchCards').querySelector('.quick-date')?.focus();}else input.blur();}});
 }
@@ -172,7 +173,7 @@ async function processQueue(){
    if(!job.file)throw Error('The original file is missing from this draft. Remove this page and add its file again.');
    if(job.file.size>25*1024*1024)throw Error('This file is larger than 25 MB. Remove it or choose a smaller copy.');
    if(job.file.type==='application/pdf'||/\.pdf$/i.test(job.file.name)){
-    if(pdfFile!==job.file){if(pdf)await pdf.destroy();pdf=null;pdfFile=null;const pdfjs=await import('./vendor/pdf.mjs');pdfjs.GlobalWorkerOptions.workerSrc=new URL('./pdf-worker.js?v=20261215-1',location.href).href;pdf=await pdfjs.getDocument({data:new Uint8Array(await job.file.arrayBuffer()),isEvalSupported:false}).promise;pdfFile=job.file;}
+    if(pdfFile!==job.file){if(pdf)await pdf.destroy();pdf=null;pdfFile=null;const pdfjs=await import('./vendor/pdf.mjs');pdfjs.GlobalWorkerOptions.workerSrc=new URL('./pdf-worker.js?v=20261215-2',location.href).href;pdf=await pdfjs.getDocument({data:new Uint8Array(await job.file.arrayBuffer()),isEvalSupported:false}).promise;pdfFile=job.file;}
     if(!job.expanded){job.expanded=true;job.pageCount=pdf.numPages;const rest=[];for(let p=2;p<=pdf.numPages;p++)rest.push({...newJob(job.file),order:(job.order??job.id)+(p-1)/pdf.numPages,page:p,pageCount:pdf.numPages,expanded:true,rows:[...job.rows],times:[...job.times]});jobs.splice(index+1,0,...rest);for(const pageJob of [job,...rest])await persistJob(pageJob);renderBatch(false);}
     const page=await pdf.getPage(job.page),base=page.getViewport({scale:1}),viewport=page.getViewport({scale:2200/Math.max(base.width,base.height)});source=canvas(Math.ceil(viewport.width),Math.ceil(viewport.height));await page.render({canvasContext:source.getContext('2d'),viewport}).promise;try{job.pdfText=(await page.getTextContent()).items.map(t=>t.str).join(' ');}catch(e){job.pdfText='';job.pdfTextError=e.message;}page.cleanup();
    }else{source=await decodeBlob(job.file);}
@@ -264,7 +265,7 @@ function addRecords(records,editing=false){
 }
 library=createLibrary({edit:record=>addRecords([record],true),importDays:records=>addRecords(records),changed:updateExport});
 window.addEventListener('beforeunload',e=>{if(jobs.length&&!exported||importQueue.count()||camera.hasCaptures()){e.preventDefault();e.returnValue='';}});
-if('serviceWorker' in navigator&&location.protocol!=='file:')navigator.serviceWorker.register('./sw.js?v=20261215-1').catch(()=>{});
+if('serviceWorker' in navigator&&location.protocol!=='file:')navigator.serviceWorker.register('./sw.js?v=20261215-2').catch(()=>{});
 const gridScroller=$('activityGrid').parentElement;
 function syncGridScroll(){const max=gridScroller.scrollWidth-gridScroller.clientWidth;$('gridPosition').value=max>0?Math.round(gridScroller.scrollLeft/max*1000):0;$('gridPosition').disabled=max<=0;const index=Math.max(0,Math.min(state.times.length-1,Math.round(gridScroller.scrollLeft/49)));$('scrollPosition').textContent=state.times[index]||'';}
 $('gridPosition').addEventListener('input',e=>{gridScroller.scrollLeft=+e.target.value/1000*(gridScroller.scrollWidth-gridScroller.clientWidth);syncGridScroll();});
